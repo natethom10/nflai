@@ -13,7 +13,7 @@ df = nfl.import_pbp_data([2024, 2025])
 schedule = nfl.import_schedules([2024, 2025])
 games = {}
 
-week_checked = 4
+week_checked = 3
 
 def check_week(row):
     # Adds week checked to what can be printed so that predictions can be made
@@ -21,7 +21,6 @@ def check_week(row):
         return True
     return False
     
-
 # Gets the result of all games from the selected seasons
 for row in schedule.itertuples(index=False):
     if (check_week(row=row)):
@@ -47,11 +46,21 @@ df = df.assign(
     week = df["game_id"].str.split("_").str[1].astype(int)
 )
 
+def create_epa(df, play_type, possession):
+    return df[df["play_type"] == play_type].groupby([possession, "game_id"])["epa"].sum().groupby(possession).mean()
+
+def create_sr(df, play_type, possession):
+    per_game_sr = (
+        df[df["play_type"].eq(play_type)].groupby([possession, "game_id"])["success"].mean()
+    )
+    if possession == "defteam":
+        return (1 - per_game_sr).groupby(possession).mean()
+    else:
+        return per_game_sr.groupby(possession).mean()
+
 data = df[["week", "year", "game_id", "play_type", "posteam", "defteam", "epa", "success"]]
 data_old = data[(data["year"] == 2024)]
-# data_old = data[(data["year"] == 2023)]
-data_new = data[(data["year"] == 2025) & (data["week"] < week_checked)]
-# data_new = data[(data["year"] == 2024) & (data["week"] < week_checked)]
+data_new = data[(data["year"] == 2025) & (data["week"] < week_checked) & (data['week'] >= week_checked - 3)]
 
 # Scrimmage only (pass + run)
 offense_df_old = data_old[data_old["play_type"].isin(["pass", "run"])]
@@ -63,24 +72,11 @@ defense_epa_team_old = (
     offense_df_old.groupby(["defteam", "game_id"])["epa"].sum()
     .groupby("defteam").mean()
 )
-opass_epa_old = (
-    offense_df_old[offense_df_old["play_type"].isin(["pass"])]
-    .groupby(["posteam", "game_id"])["epa"].sum().groupby('posteam').mean()
-)
-dpass_epa_old = (
-    offense_df_old[offense_df_old["play_type"].isin(["pass"])]
-    .groupby(["defteam", "game_id"])["epa"].sum().groupby('defteam').mean()
-)
-orun_epa_old = (
-    offense_df_old[offense_df_old["play_type"].isin(["run"])]
-    .groupby(["posteam", "game_id"])["epa"].sum().groupby('posteam').mean()
-)
-drun_epa_old = (
-    offense_df_old[offense_df_old["play_type"].isin(["run"])]
-    .groupby(["defteam", "game_id"])["epa"].sum().groupby('defteam').mean()
-)
 
-
+opass_epa_old = create_epa(offense_df_old, "pass", "posteam")
+dpass_epa_old = create_epa(offense_df_old, "pass", "defteam")
+orun_epa_old = create_epa(offense_df_old, "run", "posteam")
+drun_epa_old = create_epa(offense_df_old, "run", "defteam")
 # All other plays
 special_df_old = data_old[~data_old["play_type"].isin(["pass", "run"])]
 special_off_epa_old = (
@@ -92,11 +88,6 @@ special_def_epa_old = (
     .groupby("defteam").mean()
 )
 
-# off_success_counts_old = data_old.groupby(["posteam", "game_id"])["success"].sum()
-# off_play_counts_old = data_old.groupby(["posteam", "game_id"])["success"].count()
-# def_success_counts_old = data_old.groupby(["defteam", "game_id"])["success"].sum()
-# def_play_counts_old = data_old.groupby(["defteam", "game_id"])["success"].count()
-
 # Offensive success rate - Not including specials
 off_success_counts_old = data_old[data_old["play_type"].isin(["pass", "run"])].groupby(["posteam", "game_id"])["success"].sum()
 off_play_counts_old = data_old[data_old["play_type"].isin(["pass", "run"])].groupby(["posteam", "game_id"])["success"].count()
@@ -106,21 +97,10 @@ def_success_counts_old = data_old[data_old["play_type"].isin(["pass", "run"])].g
 def_play_counts_old = data_old[data_old["play_type"].isin(["pass", "run"])].groupby(["defteam", "game_id"])["success"].count()
 def_success_rate_old = 1 - (def_success_counts_old / def_play_counts_old).groupby("defteam").mean()
 
-off_pass_success_counts_old = data_old[data_old["play_type"].isin(["pass"])].groupby(["posteam", "game_id"])["success"].sum()
-off_pass_counts_old = data_old[data_old["play_type"].isin(["pass"])].groupby(["posteam", "game_id"])["success"].count()
-off_pass_success_rate_old = (off_pass_success_counts_old / off_pass_counts_old).groupby("posteam").mean()
-
-def_pass_success_counts_old = data_old[data_old["play_type"].isin(["pass"])].groupby(["defteam", "game_id"])["success"].sum()
-def_pass_counts_old = data_old[data_old["play_type"].isin(["pass"])].groupby(["defteam", "game_id"])["success"].count()
-def_pass_success_rate_old = 1 - (def_pass_success_counts_old / def_pass_counts_old).groupby("defteam").mean()
-
-off_run_success_counts_old = data_old[data_old["play_type"].isin(["run"])].groupby(["posteam", "game_id"])["success"].sum()
-off_run_counts_old = data_old[data_old["play_type"].isin(["run"])].groupby(["posteam", "game_id"])["success"].count()
-off_run_success_rate_old = (off_pass_success_counts_old / off_pass_counts_old).groupby("posteam").mean()
-
-def_run_success_counts_old = data_old[data_old["play_type"].isin(["run"])].groupby(["defteam", "game_id"])["success"].sum()
-def_run_counts_old = data_old[data_old["play_type"].isin(["run"])].groupby(["defteam", "game_id"])["success"].count()
-def_run_success_rate_old = 1 - (def_pass_success_counts_old / def_pass_counts_old).groupby("defteam").mean()
+off_pass_success_rate_old = create_sr(data_old, "pass", "posteam")
+def_pass_success_rate_old = create_sr(data_old, "pass", "defteam")
+off_run_success_rate_old = create_sr(data_old, "run", "posteam")
+def_run_success_rate_old = create_sr(data_old, "run", "defteam")
 
 # Recent games weighted higher
 offense_df_new = data_new[data_new["play_type"].isin(["pass", "run"])]
@@ -133,22 +113,11 @@ defense_epa_team_new = (
     offense_df_new.groupby(["defteam", "game_id"])["epa"].sum()
     .groupby("defteam").mean()
 )
-opass_epa_new = (
-    offense_df_new[offense_df_new["play_type"].isin(["pass"])]
-    .groupby(["posteam", "game_id"])["epa"].sum().groupby('posteam').mean()
-)
-dpass_epa_new = (
-    offense_df_new[offense_df_new["play_type"].isin(["pass"])]
-    .groupby(["defteam", "game_id"])["epa"].sum().groupby('defteam').mean()
-)
-orun_epa_new = (
-    offense_df_new[offense_df_new["play_type"].isin(["run"])]
-    .groupby(["posteam", "game_id"])["epa"].sum().groupby('posteam').mean()
-)
-drun_epa_new = (
-    offense_df_new[offense_df_new["play_type"].isin(["run"])]
-    .groupby(["defteam", "game_id"])["epa"].sum().groupby('defteam').mean()
-)
+
+opass_epa_new = create_epa(offense_df_new, "pass", "posteam")
+dpass_epa_new = create_epa(offense_df_new, "pass", "defteam")
+orun_epa_new = create_epa(offense_df_new, "run", "posteam")
+drun_epa_new = create_epa(offense_df_new, "run", "defteam")
 
 # All other plays
 special_df_old = data_old[~data_old["play_type"].isin(["pass", "run"])]
@@ -161,16 +130,10 @@ special_def_epa_old = (
     .groupby("defteam").mean()
 )
 
-# off_success_counts_new = data_new.groupby(["posteam", "game_id"])["success"].sum()
-# off_play_counts_new = data_new.groupby(["posteam", "game_id"])["success"].count()
-# def_success_counts_new = data_new.groupby(["defteam", "game_id"])["success"].sum()
-# def_play_counts_new = data_new.groupby(["defteam", "game_id"])["success"].count()
-
 # Offensive success rate
 off_success_counts_new = data_new[data_new["play_type"].isin(["pass", "run"])].groupby(["posteam", "game_id"])["success"].sum()
 off_play_counts_new = data_new[data_new["play_type"].isin(["pass", "run"])].groupby(["posteam", "game_id"])["success"].count()
 off_success_rate_new = (off_success_counts_new / off_play_counts_new).groupby("posteam").mean()
-
 # Defensive success rate
 def_success_counts_new = data_new[data_new["play_type"].isin(["pass", "run"])].groupby(["defteam", "game_id"])["success"].sum()
 def_play_counts_new = data_new[data_new["play_type"].isin(["pass", "run"])].groupby(["defteam", "game_id"])["success"].count()
@@ -187,24 +150,12 @@ special_def_epa_new = (
     .groupby("defteam").mean()
 )
 
-off_pass_success_counts_new = data_new[data_new["play_type"].isin(["pass"])].groupby(["posteam", "game_id"])["success"].sum()
-off_pass_counts_new = data_new[data_new["play_type"].isin(["pass"])].groupby(["posteam", "game_id"])["success"].count()
-off_pass_success_rate_new = (off_pass_success_counts_new / off_pass_counts_new).groupby("posteam").mean()
+off_pass_success_rate_new = create_sr(data_new, "pass", "posteam")
+def_pass_success_rate_new = create_sr(data_new, "pass", "defteam")
+off_run_success_rate_new = create_sr(data_new, "run", "posteam")
+def_run_success_rate_new = create_sr(data_new, "run", "defteam")
 
-def_pass_success_counts_new = data_old[data_old["play_type"].isin(["pass"])].groupby(["defteam", "game_id"])["success"].sum()
-def_pass_counts_new = data_old[data_old["play_type"].isin(["pass"])].groupby(["defteam", "game_id"])["success"].count()
-def_pass_success_rate_new = 1 - (def_pass_success_counts_new / def_pass_counts_new).groupby("defteam").mean()
-
-off_run_success_counts_new = data_old[data_old["play_type"].isin(["run"])].groupby(["posteam", "game_id"])["success"].sum()
-off_run_counts_new = data_old[data_old["play_type"].isin(["run"])].groupby(["posteam", "game_id"])["success"].count()
-off_run_success_rate_new = (off_pass_success_counts_new / off_pass_counts_new).groupby("posteam").mean()
-
-def_run_success_counts_new = data_old[data_old["play_type"].isin(["run"])].groupby(["defteam", "game_id"])["success"].sum()
-def_run_counts_new = data_old[data_old["play_type"].isin(["run"])].groupby(["defteam", "game_id"])["success"].count()
-def_run_success_rate_new = 1 - (def_pass_success_counts_new / def_pass_counts_new).groupby("defteam").mean()
-
-
-weight_old = 0
+weight_old = 0.65
 
 def blend(old_s, new_s, w_old):
     # weighted sum with index alignment but treating missing values as 0
@@ -236,10 +187,8 @@ wrong_games = []
 
 for game in list(games.keys()):
     items = game.split("_")
-    if (int(items[0]) == 2024 or ((int(items[0]) == 2025) and (int(items[1]) != week_checked))):
+    if (int(items[0]) != 2025 or ((int(items[0]) == 2025) and (int(items[1]) != week_checked))):
         continue
-    # if (int(items[0]) != 2024 or ((int(items[0]) == 2024) and (int(items[1]) != week_checked))):
-    #     continue
     home = items[-1]
     away = items[-2]
     

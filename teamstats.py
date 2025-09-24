@@ -13,7 +13,7 @@ df = nfl.import_pbp_data([2024, 2025])
 schedule = nfl.import_schedules([2024, 2025])
 games = {}
 
-week_checked = 3
+week_checked = 4
 
 def check_week(row):
     # Adds week checked to what can be printed so that predictions can be made
@@ -204,7 +204,7 @@ special_def_epa_new = (
 # def_run_success_rate_new = 1 - (def_pass_success_counts_new / def_pass_counts_new).groupby("defteam").mean()
 
 
-weight_old = 0.67
+weight_old = 0
 
 def blend(old_s, new_s, w_old):
     # weighted sum with index alignment but treating missing values as 0
